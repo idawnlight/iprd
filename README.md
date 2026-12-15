@@ -70,10 +70,10 @@ iprd auth  [--anisette-state DIR] [--anisette-server URL] [--output FILE] [--ini
 iprd csf   [--account FILE] [--output FILE]
 iprd serve [--listen ADDR] [--account FILE | --subscription FILE] [--anisette-state DIR]
            [--anisette-server URL] [--token-pool-size N] [--transport auto|h3|h2]
-           [--config-file FILE | --config-proxy URL] [--geohash auto|GEOHASH]
-           [--ingress PREF] [--egress PREF]
+           [--config-file FILE | --config-url URL | --config-proxy URL]
+           [--geohash auto|GEOHASH] [--ingress PREF] [--egress PREF]
 iprd debug [--list] [--json] [--url URL | --udp HOST:PORT] [--timeout DURATION]
-           [--transport auto|h3|h2] [--config-file FILE | --config-proxy URL]
+           [--transport auto|h3|h2] [--config-file FILE | --config-url URL | --config-proxy URL]
            [--geohash auto|GEOHASH] [--account FILE | --subscription FILE]
            [--ingress PREF] [--egress PREF]
 ```
@@ -103,9 +103,12 @@ The public configuration endpoint (`https://mask-api.icloud.com/v6_2/fetchConfig
 
 Each regional configuration assigns a region-specific RSA blind-signature public key (`tokenKeyInfo`) to every hop, even when the proxy hostname and TLS raw public keys are shared globally (such as `mask.icloud.com:443` and `cp4.cloudflare.com:443`). When the egress hop redeems a `PrivacyToken`, it determines the client's country and time zone from the token's 32-byte `keyID` (`SHA-256(tokenKeyInfo)`), not from which Apple ingress POP forwarded the connection.
 
-Apple's token issuer (`/prod/v1/fetchAuthTokens`) does not check whether the client's source IP matches the region of the requested `tokenKeyInfo`. You can either fetch `fetchConfigFile` through an upstream proxy in the target region with `--config-proxy` (`http://`, `https://`, `socks5://`, or `socks5h://`) or load a saved configuration file with `--config-file` (which disables periodic configuration refresh), while keeping token issuance and relay traffic direct:
+Apple's token issuer (`/prod/v1/fetchAuthTokens`) does not check whether the client's source IP matches the region of the requested `tokenKeyInfo`. You can fetch `fetchConfigFile` through a custom HTTP(S) endpoint with `--config-url` (or `IPRD_CONFIG_URL`, see [`examples/cf-config-proxy`](examples/cf-config-proxy) for a Cloudflare Workers Placement example), route Apple's endpoint through an upstream proxy with `--config-proxy` (`http://`, `https://`, `socks5://`, or `socks5h://`), or load a saved configuration file with `--config-file` (which disables periodic configuration refresh), while keeping token issuance and relay traffic direct. Custom `--config-url` endpoints still undergo full Apple ECDSA signature verification and never receive `X-Mask-Subscription-Token`:
 
 ```sh
+# Fetch the regional configuration from a custom HTTP(S) endpoint
+./bin/iprd serve --config-url https://your-config-proxy.example/config --geohash dr4s
+
 # Fetch the regional configuration through an upstream proxy
 ./bin/iprd serve --config-proxy socks5://127.0.0.1:1081 --geohash ud9w
 

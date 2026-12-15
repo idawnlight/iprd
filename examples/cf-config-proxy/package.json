@@ -1,0 +1,19 @@
+{
+  "name": "iprd-config-proxy",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "deploy:us-east": "wrangler deploy --env us-east",
+    "deploy:us-west": "wrangler deploy --env us-west",
+    "deploy:eu-central": "wrangler deploy --env eu-central",
+    "deploy:eu-north": "wrangler deploy --env eu-north",
+    "deploy:uk": "wrangler deploy --env uk",
+    "deploy:jp": "wrangler deploy --env jp",
+    "deploy:sg": "wrangler deploy --env sg"
+  },
+  "devDependencies": {
+    "wrangler": "^4.173.1"
+  }
+}

@@ -2,6 +2,7 @@
 .github
 bin
 dist
+examples
 runtime
 *.test
 *.out

@@ -125,23 +125,11 @@ func (m *Manager) refillPools() {
 			continue
 		}
 		if err != nil {
-			var issueError *IssuanceError
-			var retryAfter time.Duration
-			authFailure := false
-			if errors.As(err, &issueError) {
-				retryAfter = issueError.RetryAfter
-				authFailure = issueError.StatusCode == 401 || issueError.StatusCode == 403
-			}
-			next := pool.retry.fail(time.Now(), retryAfter)
-			m.recordFailureLocked("tokens:"+id, "tokens:"+proxy.Name, err)
-			if authFailure {
-				m.subscriptionForce, m.configurationForce = true, true
-			}
-			remaining := len(pool.tokens)
+			next, remaining, abort := m.recordIssuanceFailureLocked(id, pool, err, time.Now())
 			m.mu.Unlock()
 			m.logf("%s token refill failed; %d tokens remain, retry in %s: %v", proxy.Name, remaining, time.Until(next).Round(time.Second), err)
 			m.options.Observer.Emit(progress.Event{Stage: "tokens", Hop: proxy.Name, Status: progress.Retry, Detail: fmt.Sprintf("%d tokens remain; retry in %s", remaining, time.Until(next).Round(time.Second)), Err: err})
-			if authFailure {
+			if abort {
 				return
 			}
 			continue
@@ -156,6 +144,29 @@ func (m *Manager) refillPools() {
 		m.logf("%s token pool replenished: %d unused", proxy.Name, remaining)
 		m.options.Observer.Emit(progress.Event{Stage: "tokens", Hop: proxy.Name, Status: progress.OK, Detail: fmt.Sprintf("%d unused tokens available", remaining)})
 	}
+}
+
+func (m *Manager) recordIssuanceFailureLocked(id string, pool *tokenPool, err error, now time.Time) (next time.Time, remaining int, abort bool) {
+	var issueError *IssuanceError
+	var retryAfter time.Duration
+	authFailure := false
+	keyNotFound := false
+	if errors.As(err, &issueError) {
+		retryAfter = issueError.RetryAfter
+		authFailure = issueError.StatusCode == 401 || issueError.StatusCode == 403
+		keyNotFound = issueError.StatusCode == 404
+	}
+	next = pool.retry.fail(now, retryAfter)
+	m.recordFailureLocked("tokens:"+id, "tokens:"+pool.proxy.Name, err)
+	if authFailure {
+		m.subscriptionForce, m.configurationForce = true, true
+		abort = true
+	} else if keyNotFound && m.options.ConfigFile == "" {
+		// HTTP 404 from the token issuer indicates a rotated or unknown keyID.
+		m.configurationForce = true
+		abort = true
+	}
+	return next, len(pool.tokens), abort
 }
 
 func (m *Manager) nextDelayLocked(now time.Time) time.Duration {

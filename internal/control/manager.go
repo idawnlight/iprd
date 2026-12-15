@@ -16,7 +16,7 @@ import (
 )
 
 type Options struct {
-	Account, Subscription, StateDir, ServerURL, ClientInfo, ConfigFile, ConfigProxy, Transport, Geohash string
+	Account, Subscription, StateDir, ServerURL, ClientInfo, ConfigFile, ConfigURL, ConfigProxy, Transport, Geohash string
 	TokenTarget                                                                                         int
 	Preferences                                                                                         Preferences
 	Observer                                                                                            progress.Observer
@@ -104,6 +104,11 @@ func NewManager(ctx context.Context, options Options, logf func(string, ...any))
 	}
 	if logf == nil {
 		logf = func(string, ...any) {}
+	}
+	if options.ConfigFile == "" {
+		if _, err := ResolveConfigurationURL(options.ConfigURL); err != nil {
+			return nil, err
+		}
 	}
 	client, err := auth.NewHTTPClient()
 	if err != nil {
@@ -357,7 +362,7 @@ func (m *Manager) refreshConfiguration() {
 		configuration, err = LoadConfiguration(configFile, m.options.Preferences)
 	} else {
 		m.options.Observer.Emit(progress.Event{Stage: "configuration", Status: progress.Running, Detail: "download and verify the signed relay configuration"})
-		configuration, err = FetchConfiguration(m.ctx, m.configClient, subscriber, m.options.ClientInfo, m.options.Preferences)
+		configuration, err = FetchConfigurationURL(m.ctx, m.configClient, m.options.ConfigURL, subscriber, m.options.ClientInfo, m.options.Preferences)
 	}
 	if err == nil && configuration.AuthType != 2 && configuration.AuthType != 3 {
 		err = fmt.Errorf("configuration authentication type %d does not offer Anisette", configuration.AuthType)

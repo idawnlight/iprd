@@ -88,17 +88,54 @@ type Path struct {
 // independently bundled Apple roots, then selects a published fallback path.
 // Without preferences it selects the highest positive-weight path.
 func FetchConfiguration(ctx context.Context, client *http.Client, subscription, clientInfo string, preferences ...Preferences) (Configuration, error) {
+	return FetchConfigurationURL(ctx, client, ConfigurationURL, subscription, clientInfo, preferences...)
+}
+
+// ResolveConfigurationURL validates an optional custom configuration endpoint,
+// falling back to Apple's default ConfigurationURL when empty.
+func ResolveConfigurationURL(endpoint string) (string, error) {
+	endpoint = strings.TrimSpace(endpoint)
+	if endpoint == "" {
+		return ConfigurationURL, nil
+	}
+	parsed, err := url.Parse(endpoint)
+	if err != nil || parsed.Host == "" {
+		return "", fmt.Errorf("invalid configuration URL %q", endpoint)
+	}
+	switch strings.ToLower(parsed.Scheme) {
+	case "http", "https":
+	default:
+		return "", fmt.Errorf("unsupported configuration URL scheme %q (want http or https)", parsed.Scheme)
+	}
+	return endpoint, nil
+}
+
+func isAppleConfigurationHost(parsed *url.URL) bool {
+	port := parsed.Port()
+	return strings.EqualFold(parsed.Scheme, "https") &&
+		strings.EqualFold(parsed.Hostname(), "mask-api.icloud.com") &&
+		(port == "" || port == "443")
+}
+
+// FetchConfigurationURL downloads and verifies a signed configuration from a
+// custom HTTP(S) endpoint (or Apple's default ConfigurationURL when empty).
+// Account-linked subscription tokens are only sent to Apple's host.
+func FetchConfigurationURL(ctx context.Context, client *http.Client, endpoint, subscription, clientInfo string, preferences ...Preferences) (Configuration, error) {
 	if client == nil {
 		client = http.DefaultClient
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, ConfigurationURL, nil)
+	resolved, err := ResolveConfigurationURL(endpoint)
+	if err != nil {
+		return Configuration{}, err
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, resolved, nil)
 	if err != nil {
 		return Configuration{}, err
 	}
 	request.Header.Set("X-Mask-Client-Info", clientInfo)
 	request.Header.Set("X-Mask-User-Tier", "SUBSCRIBER")
 	request.Header.Set("Retry-Attempt", "0")
-	if subscription != "" {
+	if subscription != "" && isAppleConfigurationHost(request.URL) {
 		request.Header.Set("X-Mask-Subscription-Token", subscription)
 	}
 	response, err := client.Do(request)

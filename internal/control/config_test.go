@@ -2,12 +2,17 @@ package control
 
 import (
 	"bytes"
+	"context"
 	"crypto/x509"
 	"encoding/asn1"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSignedConfiguration(t *testing.T) {
@@ -131,4 +136,70 @@ func TestConfigurationPreferences(t *testing.T) {
 			t.Fatal("selected a zero-weight path without explicit preference")
 		}
 	})
+}
+
+func TestResolveConfigurationURL(t *testing.T) {
+	got, err := ResolveConfigurationURL("  ")
+	if err != nil || got != ConfigurationURL {
+		t.Fatalf("empty URL = (%q, %v), want (%q, nil)", got, err, ConfigurationURL)
+	}
+	got, err = ResolveConfigurationURL("https://example.workers.dev/config")
+	if err != nil || got != "https://example.workers.dev/config" {
+		t.Fatalf("valid URL = (%q, %v)", got, err)
+	}
+	for _, bad := range []string{"ftp://example.com/config", "not-a-url", "https:///no-host"} {
+		if _, err := ResolveConfigurationURL(bad); err == nil {
+			t.Fatalf("ResolveConfigurationURL(%q) unexpectedly succeeded", bad)
+		}
+	}
+	for _, tc := range []struct {
+		raw  string
+		want bool
+	}{
+		{ConfigurationURL, true},
+		{"https://mask-api.icloud.com:443/v6_2/fetchConfigFile", true},
+		{"http://mask-api.icloud.com/v6_2/fetchConfigFile", false},
+		{"https://mask-api.icloud.com.example.com/config", false},
+		{"https://iprd-config-proxy.example.workers.dev/config", false},
+	} {
+		parsed, err := url.Parse(tc.raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := isAppleConfigurationHost(parsed); got != tc.want {
+			t.Fatalf("isAppleConfigurationHost(%q) = %v, want %v", tc.raw, got, tc.want)
+		}
+	}
+}
+
+func TestFetchConfigurationURLOmitsSubscriptionToken(t *testing.T) {
+	raw, err := os.ReadFile("testdata/signed-config.pb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gotHeaders http.Header
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotHeaders = r.Header.Clone()
+		w.Header().Set("proxy-config-epoch", "7")
+		w.Header().Set("Cache-Control", "max-age=120")
+		_, _ = w.Write(raw)
+	}))
+	defer server.Close()
+
+	cfg, err := FetchConfigurationURL(context.Background(), server.Client(), server.URL+"/config", "secret-subscriber-jwt", DefaultClientInfo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.SignatureVerified || cfg.Epoch != 7 {
+		t.Fatalf("unexpected configuration: verified=%v epoch=%d", cfg.SignatureVerified, cfg.Epoch)
+	}
+	if got := gotHeaders.Get("X-Mask-Subscription-Token"); got != "" {
+		t.Fatalf("custom config URL received X-Mask-Subscription-Token=%q, want empty", got)
+	}
+	if got := gotHeaders.Get("X-Mask-Client-Info"); got != DefaultClientInfo {
+		t.Fatalf("X-Mask-Client-Info = %q, want %q", got, DefaultClientInfo)
+	}
+	if ttl := cfg.RefreshAt.Sub(cfg.FetchedAt); ttl < 119*time.Second || ttl > 121*time.Second {
+		t.Fatalf("cache TTL = %s, want 120s", ttl)
+	}
 }

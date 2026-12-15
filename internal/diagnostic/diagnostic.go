@@ -354,7 +354,7 @@ func Run(ctx context.Context, options Options, output, diagnostics io.Writer) (r
 				return clientErr
 			}
 			defer client.CloseIdleConnections()
-			configuration, err = control.FetchConfiguration(ctx, client, "", options.Control.ClientInfo, options.Control.Preferences)
+			configuration, err = control.FetchConfigurationURL(ctx, client, options.Control.ConfigURL, "", options.Control.ClientInfo, options.Control.Preferences)
 		}
 		if err != nil {
 			r.fail("configuration", err)
