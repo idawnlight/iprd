@@ -38,6 +38,8 @@ func run() error {
 		flags.StringVar(&options.Output, "output", "runtime/account.json", "MobileMe credential output")
 		flags.StringVar(&options.AccountRequest, "account-request", "", "Read account name from a saved init request plist")
 		flags.StringVar(&options.DebugDir, "debug-dir", "", "Save raw authentication protocol diagnostics in this directory")
+		flags.StringVar(&options.ClientInfo, "client-info", "", "Override X-MMe-Client-Info when the Anisette profile is rejected (GrandSlam HTTP 503)")
+		flags.StringVar(&options.UserAgent, "user-agent", "", "Override the User-Agent that matches --client-info")
 		flags.BoolVar(&options.InitOnly, "init-only", false, "Only request the SRP challenge, without a password")
 		if err := flags.Parse(os.Args[2:]); err != nil {
 			return err
@@ -109,7 +111,7 @@ func run() error {
 
 func usage() {
 	fmt.Fprintln(os.Stderr, "iprd — iCloud Private Relay Daemon")
-	fmt.Fprintln(os.Stderr, "  iprd auth  [--anisette-state DIR] [--output FILE] [--init-only]")
+	fmt.Fprintln(os.Stderr, "  iprd auth  [--anisette-state DIR] [--output FILE] [--init-only] [--client-info INFO --user-agent UA]")
 	fmt.Fprintln(os.Stderr, "  iprd csf   [--account FILE] [--output FILE]")
 	fmt.Fprintln(os.Stderr, "  iprd serve [--account FILE] [--listen 0.0.0.0:1080] [--transport auto|h3|h2] [--config-file FILE | --config-url URL | --config-proxy URL] [--geohash auto|GEOHASH] [--ingress VENDOR|HOST] [--egress VENDOR|HOST]")
 	fmt.Fprintln(os.Stderr, "  iprd debug [--list] [--json] [--url URL | --udp HOST:PORT] [--transport auto|h3|h2] [--config-file FILE | --config-url URL | --config-proxy URL] [--geohash auto|GEOHASH] [--ingress VENDOR|HOST] [--egress VENDOR|HOST]")

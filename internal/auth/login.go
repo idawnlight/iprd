@@ -24,7 +24,11 @@ import (
 
 type Options struct {
 	StateDir, ServerURL, Output, AccountRequest, DebugDir string
-	InitOnly                                              bool
+	// ClientInfo and UserAgent override the profile reported by the Anisette
+	// provider (X-MMe-Client-Info / User-Agent). Public providers still serve
+	// the macOS 10.12.6 profile, which GrandSlam answers with HTTP 503.
+	ClientInfo, UserAgent string
+	InitOnly              bool
 }
 
 type loginSession struct {
@@ -140,6 +144,7 @@ func Run(ctx context.Context, options Options) error {
 	if err != nil {
 		return err
 	}
+	provider.SetClientProfile(options.ClientInfo, options.UserAgent)
 	s := &loginSession{provider: provider, client: provider.HTTPClient(), debugDir: options.DebugDir}
 	username, err := loginAccount(options.AccountRequest)
 	if err != nil {

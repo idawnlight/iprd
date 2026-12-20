@@ -260,6 +260,33 @@ func (m *Manager) run() {
 	}
 }
 
+// anisetteHeaders returns the Anisette headers that the CSF endpoint requires
+// alongside the MobileMe credential, loading the v3 identity on first use.
+// A nil result is not fatal: the exchange then answers HTTP 401 and is retried
+// on the regular schedule.
+func (m *Manager) anisetteHeaders() map[string]string {
+	m.mu.Lock()
+	provider := m.provider
+	m.mu.Unlock()
+	if provider == nil {
+		opened, err := auth.OpenProvider(m.ctx, m.options.StateDir, m.options.ServerURL)
+		if err != nil {
+			m.logf("Anisette provider unavailable: %v", err)
+			return nil
+		}
+		m.mu.Lock()
+		m.provider = opened
+		m.mu.Unlock()
+		provider = opened
+	}
+	headers, err := provider.Headers(m.ctx)
+	if err != nil {
+		m.logf("Anisette headers unavailable: %v", err)
+		return nil
+	}
+	return headers
+}
+
 func (m *Manager) refreshSubscription() {
 	now := time.Now()
 	m.mu.Lock()
@@ -289,7 +316,7 @@ func (m *Manager) refreshSubscription() {
 		account, err = auth.LoadAccount(m.options.Account)
 		if err == nil {
 			m.changeScope(managerAccountScope(account))
-			subscription, err = auth.FetchSubscription(m.ctx, m.client, account)
+			subscription, err = auth.FetchSubscription(m.ctx, m.client, account, m.anisetteHeaders())
 		}
 	}
 	if m.ctx.Err() != nil {
