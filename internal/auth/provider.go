@@ -50,6 +50,10 @@ type Provider struct {
 	info     providerClientInfo
 	blob     []byte
 	client   *http.Client
+
+	// Optional profile overrides; empty means "use the provider value".
+	clientInfo string
+	userAgent  string
 }
 
 // NewHTTPClient trusts the system and Apple roots and leaves redirects to callers.
@@ -153,13 +157,34 @@ func OpenProvider(ctx context.Context, stateDir, serverURL string) (*Provider, e
 // HTTPClient supplies the same Apple CA trust for GrandSlam and MobileMe.
 func (p *Provider) HTTPClient() *http.Client { return p.client }
 
-func (p *Provider) ClientInfo() string { return p.info.ClientInfo }
-func (p *Provider) UserAgent() string  { return p.info.UserAgent }
+// ClientInfo returns the X-MMe-Client-Info reported to Apple. Public Anisette
+// providers still hand out the macOS 10.12.6 profile, which GrandSlam answers
+// with HTTP 503; SetClientProfile installs a current profile for login.
+func (p *Provider) ClientInfo() string {
+	if p.clientInfo != "" {
+		return p.clientInfo
+	}
+	return p.info.ClientInfo
+}
+
+func (p *Provider) UserAgent() string {
+	if p.userAgent != "" {
+		return p.userAgent
+	}
+	return p.info.UserAgent
+}
+
+// SetClientProfile overrides the profile the Anisette provider reports. An
+// empty argument keeps the provider value.
+func (p *Provider) SetClientProfile(clientInfo, userAgent string) {
+	p.clientInfo = strings.TrimSpace(clientInfo)
+	p.userAgent = strings.TrimSpace(userAgent)
+}
 
 func (p *Provider) identityHeaders() map[string]string {
 	return map[string]string{
-		"X-MMe-Client-Info":     p.info.ClientInfo,
-		"User-Agent":            p.info.UserAgent,
+		"X-MMe-Client-Info":     p.ClientInfo(),
+		"User-Agent":            p.UserAgent(),
 		"X-Mme-Device-Id":       p.identity.DeviceID,
 		"X-Apple-I-MD-LU":       p.identity.LocalUser,
 		"X-Apple-I-Client-Time": time.Now().UTC().Format(time.RFC3339),

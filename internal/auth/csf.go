@@ -70,7 +70,11 @@ type Subscription struct {
 // FetchSubscription performs the CSF exchange without writing files or logging.
 // On an HTTP or parsing error, Raw retains the response for an explicit caller
 // to save. A nil client uses the standard Apple-aware HTTP client.
-func FetchSubscription(ctx context.Context, client *http.Client, account Account) (Subscription, error) {
+//
+// anisette carries the X-Apple-I-MD… headers returned by Provider.Headers;
+// acsegateway.icloud.com answers HTTP 401 unless they accompany the MobileMe
+// credential. Headers already derived from the account are kept.
+func FetchSubscription(ctx context.Context, client *http.Client, account Account, anisette map[string]string) (Subscription, error) {
 	if err := account.validate(); err != nil {
 		return Subscription{}, err
 	}
@@ -92,6 +96,11 @@ func FetchSubscription(ctx context.Context, client *http.Client, account Account
 	request.Header.Set("X-MMe-Timezone", "UTC")
 	request.Header.Set("X-Mme-Device-Id", account.DeviceID)
 	request.Header.Set("X-Apple-DSID", account.DSID)
+	for name, value := range anisette {
+		if request.Header.Get(name) == "" {
+			request.Header.Set(name, value)
+		}
+	}
 	if client == nil {
 		client, err = NewHTTPClient()
 		if err != nil {
@@ -192,7 +201,15 @@ func ExchangeCSF(ctx context.Context, accountPath, outputPath string) error {
 	if err != nil {
 		return err
 	}
-	subscription, fetchErr := FetchSubscription(ctx, nil, account)
+	provider, err := OpenProvider(ctx, "runtime/anisette", defaultAnisetteServer)
+	if err != nil {
+		return err
+	}
+	anisette, err := provider.Headers(ctx)
+	if err != nil {
+		return err
+	}
+	subscription, fetchErr := FetchSubscription(ctx, nil, account, anisette)
 	if subscription.Raw == nil {
 		return fetchErr
 	}
